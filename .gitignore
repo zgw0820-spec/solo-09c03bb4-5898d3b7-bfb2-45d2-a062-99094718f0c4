@@ -7,6 +7,9 @@ __pycache__/
 venv/
 env/
 
+# Offline station local state (default STATION_DATA_DIR; Compose uses volumes)
+.station-data/
+
 # Logs / OS
 *.log
 .DS_Store

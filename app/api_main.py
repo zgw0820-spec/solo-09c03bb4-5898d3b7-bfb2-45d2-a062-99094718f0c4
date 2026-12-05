@@ -41,6 +41,7 @@ from .core.model import gradient_check
 from .core.peers import build_local_peers
 from .core.wire import decode_wire, encode_wire
 from .http_client import WorkerHTTPError, build_http_peers
+from .pkg_center import router as package_router
 
 WORKER_MODE = os.environ.get("WORKER_MODE", "http").strip().lower()
 WORKER_A_URL = os.environ.get("WORKER_A_URL", "http://worker-a:8001")
@@ -68,6 +69,9 @@ app = FastAPI(
 # Peers are built once at import. In http mode the clients are lazy (no
 # connection until a request), so importing the app never blocks on workers.
 peers = build_peers()
+
+# Offline package build API (制包): /api/package/build (+ /build/raw, /format).
+app.include_router(package_router)
 
 
 # ---------------------------------------------------------------------------

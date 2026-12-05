@@ -1,11 +1,16 @@
-# Two printing-station CPU workers + one FastAPI aggregator/trial API.
+# Two printing-station CPU workers + one FastAPI aggregator/trial API +
+# two OFFLINE station model services that receive carried RPKG packages.
 #
 #   docker compose up --build
-#   curl http://localhost:8000/api/sweep -X POST -H 'Content-Type: application/json' -d '{}'
+#   curl http://localhost:8000/health
+#   curl http://127.0.0.1:8011/health   # station A (package install/predict)
+#   curl http://127.0.0.1:8012/health   # station B
 #
 # Worker containers listen on 8001 inside their own network namespace; the
 # API reaches them by Compose service name. Host-side debug ports are bound to
-# 127.0.0.1 only.
+# 127.0.0.1 only.  The station services simulate the air-gapped 工位: the
+# central package API never calls them; the inspector carries the package
+# bytes (via the host-mapped ports / examples/package_requests.sh).
 
 services:
   worker-a:
@@ -86,3 +91,67 @@ services:
       timeout: 5s
       retries: 20
       start_period: 8s
+
+  # -------------------------------------------------------------------------
+  # Offline printing stations A / B: package install + prediction.
+  # Each persists its active model to its own named volume (/data), so the
+  # last installed model survives container restart / `docker compose restart`.
+  # Host ports 8011/8012 are bound to loopback for the inspector's curl flow.
+  # -------------------------------------------------------------------------
+  station-a:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: register-training:1.0
+    container_name: reg-station-a
+    command:
+      - uvicorn
+      - app.station_main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8010"
+    environment:
+      STATION_ID: A
+      STATION_DATA_DIR: /data
+    volumes:
+      - station-a-data:/data
+    ports:
+      - "127.0.0.1:8011:8010"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8010/health', timeout=3).status == 200 else 1)"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+  station-b:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: register-training:1.0
+    container_name: reg-station-b
+    command:
+      - uvicorn
+      - app.station_main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8010"
+    environment:
+      STATION_ID: B
+      STATION_DATA_DIR: /data
+    volumes:
+      - station-b-data:/data
+    ports:
+      - "127.0.0.1:8012:8010"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8010/health', timeout=3).status == 200 else 1)"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
+
+volumes:
+  station-a-data:
+  station-b-data:
